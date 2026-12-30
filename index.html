@@ -2,8 +2,8 @@
 <html lang="ro">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Gift Tester — CyberPods Pro & Universe</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Live Gift Tester — CyberPods Pro &amp; Universe</title>
   <style>
     :root {
       --bg: #07090f;
@@ -17,7 +17,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      min-height: 100vh;
+      min-height: 100dvh;
       background:
         radial-gradient(circle at 20% 20%, rgba(0, 240, 255, 0.14), transparent 42%),
         radial-gradient(circle at 80% 80%, rgba(255, 36, 140, 0.15), transparent 45%),
@@ -28,15 +28,16 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 18px;
-      gap: 14px;
+      padding: 16px;
+      gap: 12px;
+      -webkit-tap-highlight-color: transparent;
     }
 
     .stage {
       position: relative;
       width: min(430px, 94vw);
       aspect-ratio: 9 / 16;
-      max-height: 86vh;
+      max-height: 85dvh;
       border-radius: 26px;
       overflow: hidden;
       background: #0d111a;
@@ -57,7 +58,8 @@
     }
     #webcam.unmirrored { transform: none; }
 
-    #giftVideo {
+    #giftVideo,
+    #giftCanvas {
       position: absolute;
       inset: 0;
       width: 100%;
@@ -69,7 +71,20 @@
       transition: opacity 120ms ease-out;
       z-index: 10;
     }
-    #giftVideo.active { opacity: 1; }
+    #giftVideo.active,
+    #giftCanvas.active { opacity: 1; }
+
+    /* Hidden decoder video for iOS/Safari WebGL AlphaSplit mode */
+    #vapSourceVideo {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 2px;
+      height: 2px;
+      opacity: 0.001;
+      pointer-events: none;
+      z-index: 1;
+    }
 
     .top-bar {
       position: absolute;
@@ -91,6 +106,7 @@
       border-radius: 999px;
       background: rgba(10, 14, 22, 0.65);
       backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
       border: 1px solid rgba(255, 255, 255, 0.12);
       font-size: 12px;
       font-weight: 700;
@@ -108,7 +124,7 @@
 
     .top-actions {
       display: flex;
-      gap: 8px;
+      gap: 6px;
       pointer-events: auto;
     }
 
@@ -116,6 +132,7 @@
       border: 1px solid rgba(255, 255, 255, 0.15);
       background: rgba(10, 14, 22, 0.65);
       backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
       color: var(--text);
       padding: 6px 10px;
       border-radius: 999px;
@@ -138,6 +155,7 @@
       border-radius: 999px;
       background: linear-gradient(90deg, rgba(0, 240, 255, 0.24), rgba(255, 36, 140, 0.26));
       backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.22);
       transform: translateX(-125%);
       opacity: 0;
@@ -161,6 +179,7 @@
       text-align: center;
       background: rgba(8, 11, 18, 0.82);
       backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
     }
     .cam-overlay.hidden { display: none; }
     .cam-overlay p { color: var(--muted); font-size: 14px; line-height: 1.45; }
@@ -231,6 +250,7 @@
       font-size: 12px;
       color: var(--muted);
       text-align: center;
+      max-width: 430px;
     }
 
     @keyframes pulse {
@@ -242,8 +262,10 @@
 <body>
 
   <div class="stage">
-    <video id="webcam" autoplay playsinline muted></video>
-    <video id="giftVideo" playsinline muted preload="auto"></video>
+    <video id="webcam" autoplay playsinline webkit-playsinline muted></video>
+    <video id="giftVideo" playsinline webkit-playsinline muted preload="auto" crossorigin="anonymous"></video>
+    <video id="vapSourceVideo" playsinline webkit-playsinline muted preload="auto" crossorigin="anonymous"></video>
+    <canvas id="giftCanvas" width="1080" height="1920"></canvas>
 
     <div class="top-bar">
       <div class="live-pill">
@@ -251,8 +273,9 @@
         <span>LIVE PREVIEW</span>
       </div>
       <div class="top-actions">
-        <button class="icon-btn" id="mirrorBtn" title="Oglindește camera">⇄ Mirror</button>
-        <button class="icon-btn" id="soundBtn" title="Sunet efect gift">🔊 SFX</button>
+        <button class="icon-btn" id="switchCamBtn" title="Schimbă camera (față / spate)">🔄 Cam</button>
+        <button class="icon-btn" id="mirrorBtn" title="Oglindește camera">⇄</button>
+        <button class="icon-btn" id="soundBtn" title="Sunet efect gift">🔊</button>
       </div>
     </div>
 
@@ -286,15 +309,18 @@
   </div>
 
   <div class="status-line" id="footerStatus">
-    Video Alpha VP9 real peste camera selfie • Apasă un buton pentru a declanșa gift-ul
+    Video Alpha real peste camera selfie • Apasă un buton pentru a declanșa gift-ul
   </div>
 
   <script>
     const webcam = document.getElementById("webcam");
     const giftVideo = document.getElementById("giftVideo");
+    const vapSourceVideo = document.getElementById("vapSourceVideo");
+    const giftCanvas = document.getElementById("giftCanvas");
     const camOverlay = document.getElementById("camOverlay");
     const camStatusText = document.getElementById("camStatusText");
     const retryCamBtn = document.getElementById("retryCamBtn");
+    const switchCamBtn = document.getElementById("switchCamBtn");
     const mirrorBtn = document.getElementById("mirrorBtn");
     const soundBtn = document.getElementById("soundBtn");
     const giftToast = document.getElementById("giftToast");
@@ -304,39 +330,154 @@
 
     const GIFTS = {
       cyberpods: {
-        src: "./assets/CYBERPODS_Gift_Alpha_VP9.webm",
+        vp9: "./assets/CYBERPODS_Gift_Alpha_VP9.webm",
+        vap: "./assets/CYBERPODS_Gift_Mobile_AlphaSplit_VAP.mp4",
         title: "CYBERPODS PRO",
         icon: "🎧"
       },
       universe: {
-        src: "./assets/UNIVERSE_Gift_Alpha_VP9.webm",
+        vp9: "./assets/UNIVERSE_Gift_Alpha_VP9.webm",
+        vap: "./assets/UNIVERSE_Gift_Mobile_AlphaSplit_VAP.mp4",
         title: "UNIVERSE",
         icon: "🪐"
       }
     };
 
+    // Detect whether native VP9-with-Alpha works reliably (Chrome/Edge/Firefox/Android).
+    // iOS & macOS Safari use GPU WebGL AlphaSplit VAP MP4 compositing for 100% crisp transparency.
+    const ua = navigator.userAgent || "";
+    const isAppleWebKit =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (/Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|FxiOS|OPR|Android/i.test(ua));
+    const supportsNativeVp9Alpha =
+      !isAppleWebKit &&
+      document.createElement("video").canPlayType('video/webm; codecs="vp9"') !== "";
+
+    let currentFacingMode = "user";
+    let currentStream = null;
     let sfxEnabled = true;
     let toastTimer = null;
     let audioCtx = null;
 
+    // --- WebGL GPU Alpha-Split Renderer (Left = RGB, Right = Grayscale Alpha) ---
+    let gl = null;
+    let glTex = null;
+    let vapRafId = null;
+
+    function initWebGLVap() {
+      if (gl) return true;
+      gl = giftCanvas.getContext("webgl", {
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: false,
+        powerPreference: "high-performance"
+      });
+      if (!gl) return false;
+
+      const vsSrc = `
+        attribute vec2 a_pos;
+        varying vec2 v_uv;
+        void main() {
+          v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);
+          gl_Position = vec4(a_pos, 0.0, 1.0);
+        }
+      `;
+      const fsSrc = `
+        precision mediump float;
+        uniform sampler2D u_tex;
+        varying vec2 v_uv;
+        void main() {
+          float x = clamp(v_uv.x, 0.001, 0.999) * 0.5;
+          vec3 rgb = texture2D(u_tex, vec2(x, v_uv.y)).rgb;
+          float a  = texture2D(u_tex, vec2(x + 0.5, v_uv.y)).r;
+          a = smoothstep(0.02, 0.98, a);
+          gl_FragColor = vec4(rgb * a, a);
+        }
+      `;
+
+      const compile = (type, src) => {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        return sh;
+      };
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW
+      );
+      const posLoc = gl.getAttribLocation(prog, "a_pos");
+      gl.enableVertexAttribArray(posLoc);
+      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+      glTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, glTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      gl.viewport(0, 0, giftCanvas.width, giftCanvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      return true;
+    }
+
+    function stopVapLoop() {
+      if (vapRafId) {
+        cancelAnimationFrame(vapRafId);
+        vapRafId = null;
+      }
+      if (gl) {
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+    }
+
+    function renderVapFrame() {
+      if (vapSourceVideo.paused || vapSourceVideo.ended) {
+        vapRafId = null;
+        return;
+      }
+      if (vapSourceVideo.readyState >= 2 && gl) {
+        gl.bindTexture(gl.TEXTURE_2D, glTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vapSourceVideo);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+      vapRafId = requestAnimationFrame(renderVapFrame);
+    }
+
     async function startSelfieCamera() {
-      camStatusText.textContent = "Se pornește camera selfie...";
+      camStatusText.textContent = "Se pornește camera...";
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        if (currentStream) {
+          currentStream.getTracks().forEach((t) => t.stop());
+        }
+        currentStream = await navigator.mediaDevices.getUserMedia({
           video: {
-            facingMode: "user",
+            facingMode: { ideal: currentFacingMode },
             width: { ideal: 1080 },
             height: { ideal: 1920 }
           },
           audio: false
         });
-        webcam.srcObject = stream;
+        webcam.srcObject = currentStream;
+        webcam.classList.toggle("unmirrored", currentFacingMode !== "user");
         await webcam.play();
         camOverlay.classList.add("hidden");
-        footerStatus.textContent = "Camera selfie activă • Apasă CYBERPODS PRO sau UNIVERSE";
+        const modeLabel = supportsNativeVp9Alpha ? "VP9 Alpha" : "WebGL VAP Alpha (iOS/Safari)";
+        footerStatus.textContent = `Camera activă (${modeLabel}) • Apasă CYBERPODS PRO sau UNIVERSE`;
       } catch (err) {
         camOverlay.classList.remove("hidden");
-        camStatusText.textContent = `Nu am putut porni camera (${err.name}: ${err.message}). Verifică permisiunile browserului sau deschide prin HTTPS / localhost.`;
+        camStatusText.textContent = `Nu am putut porni camera (${err.name}: ${err.message}). Verifică permisiunile browserului.`;
       }
     }
 
@@ -368,7 +509,6 @@
       const g = GIFTS[key];
       if (!g) return;
 
-      footerStatus.textContent = `Se redă ${g.title} (Alpha transparent)...`;
       playCyberGiftSfx(key);
 
       toastIcon.textContent = g.icon;
@@ -377,16 +517,38 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => giftToast.classList.remove("show"), 3600);
 
-      const targetUrl = new URL(g.src, window.location.href).href;
-      if (giftVideo.src !== targetUrl) {
-        giftVideo.src = targetUrl;
-      }
-      giftVideo.currentTime = 0;
-      giftVideo.classList.add("active");
-      try {
-        await giftVideo.play();
-      } catch (e) {
-        footerStatus.textContent = `Eroare redare video: ${e.message}`;
+      if (supportsNativeVp9Alpha) {
+        footerStatus.textContent = `Se redă ${g.title} (VP9 Alpha)...`;
+        const targetUrl = new URL(g.vp9, window.location.href).href;
+        if (giftVideo.src !== targetUrl) {
+          giftVideo.src = targetUrl;
+        }
+        giftVideo.currentTime = 0;
+        giftVideo.classList.add("active");
+        try {
+          await giftVideo.play();
+        } catch (e) {
+          footerStatus.textContent = `Eroare redare video: ${e.message}`;
+        }
+      } else {
+        footerStatus.textContent = `Se redă ${g.title} (WebGL Alpha-Split)...`;
+        if (!initWebGLVap()) {
+          footerStatus.textContent = "Browserul nu suportă WebGL pentru transparență.";
+          return;
+        }
+        stopVapLoop();
+        const targetUrl = new URL(g.vap, window.location.href).href;
+        if (vapSourceVideo.src !== targetUrl) {
+          vapSourceVideo.src = targetUrl;
+        }
+        vapSourceVideo.currentTime = 0;
+        giftCanvas.classList.add("active");
+        try {
+          await vapSourceVideo.play();
+          renderVapFrame();
+        } catch (e) {
+          footerStatus.textContent = `Eroare redare video: ${e.message}`;
+        }
       }
     }
 
@@ -395,14 +557,24 @@
       footerStatus.textContent = "Gift finalizat • Apasă din nou oricând";
     });
 
+    vapSourceVideo.addEventListener("ended", () => {
+      stopVapLoop();
+      giftCanvas.classList.remove("active");
+      footerStatus.textContent = "Gift finalizat • Apasă din nou oricând";
+    });
+
     document.getElementById("btnCyberPods").addEventListener("click", () => triggerGift("cyberpods"));
     document.getElementById("btnUniverse").addEventListener("click", () => triggerGift("universe"));
     retryCamBtn.addEventListener("click", startSelfieCamera);
 
+    switchCamBtn.addEventListener("click", () => {
+      currentFacingMode = currentFacingMode === "user" ? "environment" : "user";
+      startSelfieCamera();
+    });
     mirrorBtn.addEventListener("click", () => webcam.classList.toggle("unmirrored"));
     soundBtn.addEventListener("click", () => {
       sfxEnabled = !sfxEnabled;
-      soundBtn.textContent = sfxEnabled ? "🔊 SFX" : "🔇 SFX";
+      soundBtn.textContent = sfxEnabled ? "🔊" : "🔇";
     });
 
     startSelfieCamera();

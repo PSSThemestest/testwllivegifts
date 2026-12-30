@@ -1,11 +1,20 @@
-# WeLoop / TikTok Live Gifts Web Preview
+# Live Gift Tester — CyberPods Pro & Universe (True Alpha)
 
-Aplicație web statică pentru testarea animațiilor de **Live Gifts cu canal Alpha real (`WebM VP9 yuva420p`)** direct peste preview-ul camerei selfie.
+Pagină web live pentru testarea animațiilor de tip TikTok Live Gift cu fundal transparent direct peste camera selfie (Desktop, Android & iPhone/Safari).
 
-## Gift-uri incluse
-- **CYBERPODS PRO** (`./assets/CYBERPODS_Gift_Alpha_VP9.webm`) — 3D Cyberpunk AirPods Pro + carcasă carbon-fiber cu reflexii HDRI de studio, egalizator circular neon și unde sonore.
-- **UNIVERSE** (`./assets/UNIVERSE_Gift_Alpha_VP9.webm`) — Planetă 3D bioluminiscentă, inele Saturniene, rachetă 3D cu dâră de plasmă și praf de stele.
+## Demo Live (GitHub Pages)
+https://pssthemestest.github.io/testwllivegifts/
 
-## Rulare
-- **GitHub Pages (HTTPS):** activează GitHub Pages pe branch-ul `main` (folder `/ (root)`) pentru acces direct de pe desktop sau telefon.
-- **Local:** `npx serve .` sau `node server.js` și deschide `http://localhost:8765/`.
+## Ce include
+- **Camera selfie live** (`9:16`, comutare cameră față/spate, oglindire, SFX)
+- **CYBERPODS PRO** (`./assets/CYBERPODS_Gift_Alpha_VP9.webm` + `./assets/CYBERPODS_Gift_Mobile_AlphaSplit_VAP.mp4`)
+- **UNIVERSE** (`./assets/UNIVERSE_Gift_Alpha_VP9.webm` + `./assets/UNIVERSE_Gift_Mobile_AlphaSplit_VAP.mp4`)
+- **Transparență universală:**
+  - Chrome / Edge / Firefox / Android: redare nativă **WebM VP9 Alpha**
+  - iPhone / iPad / macOS Safari: shader GPU **WebGL Alpha-Split (VAP H.264)** la 60 FPS fără lag
+
+## Rulare locală
+```bash
+node server.js
+```
+Deschide apoi `http://localhost:8765/`.
