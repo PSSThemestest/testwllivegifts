@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Gift Tester — CyberPods Pro & Universe</title>
+  <style>
+    :root {
+      --bg: #07090f;
+      --cyan: #00f0ff;
+      --magenta: #ff248c;
+      --gold: #f5c242;
+      --text: #f3f6fb;
+      --muted: #98a4b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(0, 240, 255, 0.14), transparent 42%),
+        radial-gradient(circle at 80% 80%, rgba(255, 36, 140, 0.15), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      gap: 14px;
+    }
+
+    .stage {
+      position: relative;
+      width: min(430px, 94vw);
+      aspect-ratio: 9 / 16;
+      max-height: 86vh;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #0d111a;
+      box-shadow:
+        0 24px 70px rgba(0, 0, 0, 0.75),
+        0 0 0 1px rgba(255, 255, 255, 0.12),
+        0 0 36px rgba(0, 240, 255, 0.14);
+    }
+
+    #webcam {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      background: #0c1018;
+    }
+    #webcam.unmirrored { transform: none; }
+
+    #giftVideo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      background: transparent;
+      opacity: 0;
+      transition: opacity 120ms ease-out;
+      z-index: 10;
+    }
+    #giftVideo.active { opacity: 1; }
+
+    .top-bar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(10, 14, 22, 0.65);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff2a55;
+      box-shadow: 0 0 10px #ff2a55;
+      animation: pulse 1.4s infinite;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(10, 14, 22, 0.65);
+      backdrop-filter: blur(10px);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s, border-color 0.15s;
+    }
+    .icon-btn:hover { border-color: var(--cyan); transform: translateY(-1px); }
+
+    .gift-toast {
+      position: absolute;
+      left: 14px;
+      top: 66px;
+      z-index: 22;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(0, 240, 255, 0.24), rgba(255, 36, 140, 0.26));
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      transform: translateX(-125%);
+      opacity: 0;
+      transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.15), opacity 0.3s ease;
+      pointer-events: none;
+    }
+    .gift-toast.show { transform: translateX(0); opacity: 1; }
+    .gift-toast strong { color: #fff; font-size: 13px; }
+    .gift-toast span { color: var(--cyan); font-size: 12px; font-weight: 700; }
+
+    .cam-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 28px;
+      text-align: center;
+      background: rgba(8, 11, 18, 0.82);
+      backdrop-filter: blur(8px);
+    }
+    .cam-overlay.hidden { display: none; }
+    .cam-overlay p { color: var(--muted); font-size: 14px; line-height: 1.45; }
+
+    .bottom-controls {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 16px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .gift-btn {
+      position: relative;
+      border: none;
+      border-radius: 16px;
+      padding: 14px 12px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s ease, box-shadow 0.2s ease, filter 0.15s ease;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+    }
+    .gift-btn:active { transform: scale(0.96); }
+
+    .btn-cyberpods {
+      background: linear-gradient(135deg, #00c8ff 0%, #6c2cff 52%, #ff1e8e 100%);
+      box-shadow: 0 8px 26px rgba(0, 224, 255, 0.35);
+    }
+    .btn-cyberpods:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 10px 32px rgba(255, 30, 142, 0.48);
+    }
+
+    .btn-universe {
+      background: linear-gradient(135deg, #4b2cff 0%, #ff3b9a 55%, #f5b938 100%);
+      box-shadow: 0 8px 24px rgba(245, 185, 56, 0.28);
+    }
+    .btn-universe:hover { filter: brightness(1.1); }
+
+    .btn-start-cam {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 20px;
+      font-weight: 700;
+      font-size: 14px;
+      color: #061018;
+      background: linear-gradient(135deg, var(--cyan), #72f7ff);
+      cursor: pointer;
+    }
+
+    .status-line {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="stage">
+    <video id="webcam" autoplay playsinline muted></video>
+    <video id="giftVideo" playsinline muted preload="auto"></video>
+
+    <div class="top-bar">
+      <div class="live-pill">
+        <span class="live-dot"></span>
+        <span>LIVE PREVIEW</span>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="mirrorBtn" title="Oglindește camera">⇄ Mirror</button>
+        <button class="icon-btn" id="soundBtn" title="Sunet efect gift">🔊 SFX</button>
+      </div>
+    </div>
+
+    <div class="gift-toast" id="giftToast">
+      <span id="toastIcon">🎧</span>
+      <div>
+        <div><strong id="toastTitle">CYBERPODS PRO</strong></div>
+        <span id="toastSub">Live Gift trimis!</span>
+      </div>
+    </div>
+
+    <div class="cam-overlay" id="camOverlay">
+      <div style="font-size:34px;">📸</div>
+      <div style="font-weight:800;font-size:17px;">Pornește Camera Selfie</div>
+      <p id="camStatusText">Acceptă accesul la cameră în browser ca să vezi animația transparentă direct peste imaginea ta live.</p>
+      <button class="btn-start-cam" id="retryCamBtn">Pornește Camera</button>
+    </div>
+
+    <div class="bottom-controls">
+      <div class="btn-row">
+        <button class="gift-btn btn-cyberpods" id="btnCyberPods">
+          <span>🎧</span>
+          <span>CYBERPODS PRO</span>
+        </button>
+        <button class="gift-btn btn-universe" id="btnUniverse">
+          <span>🪐</span>
+          <span>UNIVERSE</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-line" id="footerStatus">
+    Video Alpha VP9 real peste camera selfie • Apasă un buton pentru a declanșa gift-ul
+  </div>
+
+  <script>
+    const webcam = document.getElementById("webcam");
+    const giftVideo = document.getElementById("giftVideo");
+    const camOverlay = document.getElementById("camOverlay");
+    const camStatusText = document.getElementById("camStatusText");
+    const retryCamBtn = document.getElementById("retryCamBtn");
+    const mirrorBtn = document.getElementById("mirrorBtn");
+    const soundBtn = document.getElementById("soundBtn");
+    const giftToast = document.getElementById("giftToast");
+    const toastIcon = document.getElementById("toastIcon");
+    const toastTitle = document.getElementById("toastTitle");
+    const footerStatus = document.getElementById("footerStatus");
+
+    const GIFTS = {
+      cyberpods: {
+        src: "./assets/CYBERPODS_Gift_Alpha_VP9.webm",
+        title: "CYBERPODS PRO",
+        icon: "🎧"
+      },
+      universe: {
+        src: "./assets/UNIVERSE_Gift_Alpha_VP9.webm",
+        title: "UNIVERSE",
+        icon: "🪐"
+      }
+    };
+
+    let sfxEnabled = true;
+    let toastTimer = null;
+    let audioCtx = null;
+
+    async function startSelfieCamera() {
+      camStatusText.textContent = "Se pornește camera selfie...";
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user",
+            width: { ideal: 1080 },
+            height: { ideal: 1920 }
+          },
+          audio: false
+        });
+        webcam.srcObject = stream;
+        await webcam.play();
+        camOverlay.classList.add("hidden");
+        footerStatus.textContent = "Camera selfie activă • Apasă CYBERPODS PRO sau UNIVERSE";
+      } catch (err) {
+        camOverlay.classList.remove("hidden");
+        camStatusText.textContent = `Nu am putut porni camera (${err.name}: ${err.message}). Verifică permisiunile browserului sau deschide prin HTTPS / localhost.`;
+      }
+    }
+
+    function playCyberGiftSfx(type) {
+      if (!sfxEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        const freqs = type === "cyberpods" ? [220, 440, 659.25, 880] : [261.63, 392, 523.25, 783.99];
+        freqs.forEach((f, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = idx === 0 ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(f, now + idx * 0.07);
+          osc.frequency.exponentialRampToValueAtTime(f * 1.03, now + idx * 0.07 + 0.35);
+          gain.gain.setValueAtTime(0.0001, now + idx * 0.07);
+          gain.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.08, now + idx * 0.07 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.07 + 0.75);
+          osc.connect(gain).connect(audioCtx.destination);
+          osc.start(now + idx * 0.07);
+          osc.stop(now + idx * 0.07 + 0.8);
+        });
+      } catch (_) {}
+    }
+
+    async function triggerGift(key) {
+      const g = GIFTS[key];
+      if (!g) return;
+
+      footerStatus.textContent = `Se redă ${g.title} (Alpha transparent)...`;
+      playCyberGiftSfx(key);
+
+      toastIcon.textContent = g.icon;
+      toastTitle.textContent = g.title;
+      giftToast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => giftToast.classList.remove("show"), 3600);
+
+      const targetUrl = new URL(g.src, window.location.href).href;
+      if (giftVideo.src !== targetUrl) {
+        giftVideo.src = targetUrl;
+      }
+      giftVideo.currentTime = 0;
+      giftVideo.classList.add("active");
+      try {
+        await giftVideo.play();
+      } catch (e) {
+        footerStatus.textContent = `Eroare redare video: ${e.message}`;
+      }
+    }
+
+    giftVideo.addEventListener("ended", () => {
+      giftVideo.classList.remove("active");
+      footerStatus.textContent = "Gift finalizat • Apasă din nou oricând";
+    });
+
+    document.getElementById("btnCyberPods").addEventListener("click", () => triggerGift("cyberpods"));
+    document.getElementById("btnUniverse").addEventListener("click", () => triggerGift("universe"));
+    retryCamBtn.addEventListener("click", startSelfieCamera);
+
+    mirrorBtn.addEventListener("click", () => webcam.classList.toggle("unmirrored"));
+    soundBtn.addEventListener("click", () => {
+      sfxEnabled = !sfxEnabled;
+      soundBtn.textContent = sfxEnabled ? "🔊 SFX" : "🔇 SFX";
+    });
+
+    startSelfieCamera();
+  </script>
+</body>
+</html>
