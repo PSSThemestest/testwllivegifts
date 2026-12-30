@@ -47,6 +47,30 @@
         0 0 36px rgba(0, 240, 255, 0.14);
     }
 
+    @media (max-width: 540px) {
+      body {
+        padding: 0;
+        gap: 0;
+      }
+      .stage {
+        width: 100vw;
+        height: 100dvh;
+        max-height: none;
+        aspect-ratio: auto;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .top-bar {
+        top: max(14px, env(safe-area-inset-top));
+      }
+      .bottom-controls {
+        bottom: max(18px, env(safe-area-inset-bottom));
+      }
+      .status-line {
+        display: none;
+      }
+    }
+
     #webcam {
       position: absolute;
       inset: 0;
@@ -57,6 +81,7 @@
       background: #0c1018;
     }
     #webcam.unmirrored { transform: none; }
+    #webcam.fit-contain { object-fit: contain; background: #05070c; }
 
     #giftVideo,
     #giftCanvas {
@@ -274,6 +299,7 @@
       </div>
       <div class="top-actions">
         <button class="icon-btn" id="switchCamBtn" title="Schimbă camera (față / spate)">🔄 Cam</button>
+        <button class="icon-btn" id="fitBtn" title="Încadrare cameră (Fill / Wide Fit)">⛶ Wide</button>
         <button class="icon-btn" id="mirrorBtn" title="Oglindește camera">⇄</button>
         <button class="icon-btn" id="soundBtn" title="Sunet efect gift">🔊</button>
       </div>
@@ -321,6 +347,7 @@
     const camStatusText = document.getElementById("camStatusText");
     const retryCamBtn = document.getElementById("retryCamBtn");
     const switchCamBtn = document.getElementById("switchCamBtn");
+    const fitBtn = document.getElementById("fitBtn");
     const mirrorBtn = document.getElementById("mirrorBtn");
     const soundBtn = document.getElementById("soundBtn");
     const giftToast = document.getElementById("giftToast");
@@ -461,14 +488,48 @@
         if (currentStream) {
           currentStream.getTracks().forEach((t) => t.stop());
         }
-        currentStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: currentFacingMode },
-            width: { ideal: 1080 },
-            height: { ideal: 1920 }
-          },
-          audio: false
-        });
+
+        // On iOS/mobile, avoid forcing height: 1920 which triggers iPhone's cropped 16:9 EIS zoom.
+        // Request the native full-sensor 4:3 wide FOV instead (or plain facingMode fallback).
+        const isPortrait = window.innerHeight >= window.innerWidth;
+        const primaryConstraints = isAppleWebKit
+          ? {
+              video: {
+                facingMode: { ideal: currentFacingMode },
+                aspectRatio: { ideal: isPortrait ? 3 / 4 : 4 / 3 },
+                width: { ideal: isPortrait ? 720 : 960 }
+              },
+              audio: false
+            }
+          : {
+              video: {
+                facingMode: { ideal: currentFacingMode },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+              },
+              audio: false
+            };
+
+        try {
+          currentStream = await navigator.mediaDevices.getUserMedia(primaryConstraints);
+        } catch (_) {
+          currentStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: currentFacingMode } },
+            audio: false
+          });
+        }
+
+        // Force minimum optical/digital zoom (widest lens FOV) whenever the browser exposes zoom control
+        const videoTrack = currentStream.getVideoTracks()[0];
+        if (videoTrack && typeof videoTrack.getCapabilities === "function") {
+          try {
+            const caps = videoTrack.getCapabilities();
+            if (caps && caps.zoom && typeof caps.zoom.min === "number") {
+              await videoTrack.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
+            }
+          } catch (_) {}
+        }
+
         webcam.srcObject = currentStream;
         webcam.classList.toggle("unmirrored", currentFacingMode !== "user");
         await webcam.play();
@@ -570,6 +631,10 @@
     switchCamBtn.addEventListener("click", () => {
       currentFacingMode = currentFacingMode === "user" ? "environment" : "user";
       startSelfieCamera();
+    });
+    fitBtn.addEventListener("click", () => {
+      const isFit = webcam.classList.toggle("fit-contain");
+      fitBtn.textContent = isFit ? "⛶ Fill" : "⛶ Wide";
     });
     mirrorBtn.addEventListener("click", () => webcam.classList.toggle("unmirrored"));
     soundBtn.addEventListener("click", () => {
